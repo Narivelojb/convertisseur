@@ -1,4 +1,11 @@
 <!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Convertisseur Universel</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Ccircle cx='256' cy='256' r='256' fill='%238b5cf6'/%3E%3Cpath d='M120 190h240l-40-40 28-28 90 90-90 90-28-28 40-40H120zM392 322H152l40 40-28 28-90-90 90-90 28 28-40 40h240z' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#8b5cf6">
+
 <style>*{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:#151528;color:#fff;margin:0;padding:14px}.wrap{max-width:820px;margin:auto}h1{text-align:center}#dateHeader{text-align:center;font-size:13px;color:#c4b5fd;margin:4px 0 0;font-weight:600;letter-spacing:.3px} h1 small{display:block;font-size:11px;letter-spacing:2px;color:#a5b4fc}.card{background:#23233f;border-radius:18px;padding:18px}label{display:block;font-size:13px;margin-top:12px;color:#d0d0ff}select,input{width:100%;padding:13px;margin-top:6px;border-radius:12px;border:1px solid #555;background:#151528;color:#fff;font-size:16px}#res{font-size:26px;text-align:center;margin:16px 0;color:#c4b5fd;font-weight:800}button.inv{width:100%;padding:13px;border-radius:12px;border:0;background:#8b5cf6;color:#fff;font-weight:800;font-size:16px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.hint{font-size:12px;color:#aaa;text-align:center;margin-top:10px}.box{border:1px solid #444;border-radius:14px;padding:12px;margin-top:12px}.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}.cage label{display:block;text-align:center;font-size:12px;color:#d0d0ff;margin-bottom:6px}.cage small{display:none}.cage select,.cage input{height:52px}.inv-cage{background:#8b5cf6;color:#fff;border:0;border-radius:50%;font-weight:800;font-size:22px;height:48px;width:48px;cursor:pointer;display:flex;align-items:center;justify-content:center;margin:auto}#res{display:none}.cage input,.cage select{width:100%}.cage small{display:block;text-align:center;color:#b0b0ff;font-size:12px;margin-top:6px}.fused{display:flex;border:1px solid #555;border-radius:14px;overflow:hidden;background:#151528}.fused input,.fused select{border:0 !important;border-radius:0 !important;margin:0 !important;background:transparent !important}.fused input{flex:0 0 28%;border-right:1px solid #555 !important;text-align:center}.fused select{flex:1}.fused input:focus,.fused select:focus{outline:none}.box h3{margin:0 0 6px;font-size:15px}</style></head><body><div class="wrap">
 <h1><small>CONVERTISSEUR UNIVERSEL</small></h1><div id="dateHeader">—</div>
 <div class="card">
@@ -51,11 +58,57 @@ function tzLocateMe(){
   document.getElementById('tzTime').value=tzLocalTime(tz, dateVal);
   tzConvert();
 }
+
+function tzLocalTime(tz, dateStr){
+  try{
+    const now=new Date();
+    const parts=new Intl.DateTimeFormat('fr-FR',{timeZone:tz,hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(now);
+    const h=parts.find(x=>x.type==='hour').value, m=parts.find(x=>x.type==='minute').value;
+    return h+':'+m;
+  }catch(e){ return '12:00'; }
+}
+function tzSetBaseToFrom(){
+  const tz=document.getElementById('tzFrom').value;
+  const d=document.getElementById('tzDate').value||new Date().toISOString().slice(0,10);
+  document.getElementById('tzTime').value=tzLocalTime(tz,d);
+}
+function tzNow(){
+  const tz=document.getElementById('tzFrom').value;
+  const d=new Date().toISOString().slice(0,10);
+  document.getElementById('tzDate').value=d;
+  document.getElementById('tzTime').value=tzLocalTime(tz,d);
+  tzConvert();
+}
+function tzConvert(){
+  const from=document.getElementById('tzFrom').value;
+  const to=document.getElementById('tzTo').value;
+  const dateStr=document.getElementById('tzDate').value||new Date().toISOString().slice(0,10);
+  const timeStr=document.getElementById('tzTime').value||'12:00';
+  if(!from||!to) return;
+  const [yh,ym,yd]=dateStr.split('-').map(Number);
+  const [hh,mm]=timeStr.split(':').map(Number);
+  // Build a Date that represents wall-time in FROM zone, then shift by offset diff
+  const probe=new Date(Date.UTC(yh,ym-1,yd,hh,mm));
+  const offFrom=tzOffsetMin(from, probe), offTo=tzOffsetMin(to, probe);
+  const diffMin=offTo-offFrom;
+  const total=hh*60+mm+diffMin;
+  const dayShift=Math.floor(total/1440);
+  const norm=((total%1440)+1440)%1440;
+  const rh=String(Math.floor(norm/60)).padStart(2,'0'), rm=String(norm%60).padStart(2,'0');
+  const res=document.getElementById('tzResult'); if(res) res.value=rh+':'+rm;
+  const diffEl=document.getElementById('tzDiff');
+  const sign=diffMin>=0?'+':'-'; const ad=Math.abs(diffMin);
+  if(diffEl) diffEl.value=sign+Math.floor(ad/60)+'h'+String(ad%60).padStart(2,'0');
+  const line=document.getElementById('tzLine');
+  const fromName=(document.getElementById('tzFromLabel').value||from).split(' — ')[0];
+  const toName=(document.getElementById('tzTo').selectedOptions[0]?.text||to).split(' (')[0];
+  if(line) line.textContent=fromName+' '+timeStr+(dayShift===0?'':(dayShift>0?' (+'+dayShift+' jour)':' ('+dayShift+' jour)'))+' → '+toName+' '+rh+':'+rm;
+}
 function fillTZ(){ TZONES.sort((a,b)=>a[0].localeCompare(b[0],'fr')); const el2=document.getElementById('tzTo'); if(!el2) return; el2.innerHTML=TZONES.map(z=>'<option value="'+z[1]+'">'+z[0]+'</option>').join(''); el2.value='Europe/Paris'; tzLocateMe(); }
 function deviseLabelForPays(p){ let [name,code]=COUNTRIES[p]; return name+" ("+code+")"; }
 function fillDeviseFrom(){ let p=document.getElementById('paysFrom').value; let lab=deviseLabelForPays(p); document.getElementById('deviseFrom').innerHTML='<option value="'+COUNTRIES[p][1]+'">'+lab+'</option>'; }
 function fillDeviseTo(){ let p=document.getElementById('paysTo').value; let lab=deviseLabelForPays(p); document.getElementById('deviseTo').innerHTML='<option value="'+COUNTRIES[p][1]+'">'+lab+'</option>'; }
-function fillCat(){ let cats=["Devise","Fuseaux horaires"].concat(Object.keys(OTHERS).sort((a,b)=>a.localeCompare(b,'fr'))); document.getElementById('cat').innerHTML=cats.map(k=>'<option '+(k==cat?'selected':'')+'>'+k+'</option>').join(''); }
+function fillCat(){ let cats=["Devise","Fuseaux horaires"].concat(Object.keys(OTHERS)).sort((a,b)=>a.localeCompare(b,'fr')); document.getElementById('cat').innerHTML=cats.map(k=>'<option '+(k==cat?'selected':'')+'>'+k+'</option>').join(''); }
 function fillGeneric(){ let u=Object.keys(DATA[cat]).sort((a,b)=>a.localeCompare(b,'fr')); document.getElementById('from').innerHTML=u.map(x=>'<option>'+x+'</option>').join(''); document.getElementById('to').innerHTML=u.map((x,i)=>'<option '+(i==1?'selected':'')+'>'+x+'</option>').join(''); }
 function rateForCode(code){ return deviseByCode[code].rate; }
 function toBaseDevise(v,code){ return v*rateForCode(code); }
@@ -78,7 +131,7 @@ function convert(){
   }
 }
 function swap(){
-  if(cat==="Fuseaux horaires"){ let a=document.getElementById("tzFrom"), b=document.getElementById("tzTo"); let tmp=a.value; a.value=b.value; b.value=tmp; const [c,zz]=tzCountryFromZone(a.value); const lab=document.getElementById("tzFromLabel"); if(lab) lab.value=c+" — "+zz; tzSetBaseToFrom(); tzConvert(); return; }
+  if(cat==="Fuseaux horaires"){ tzConvert(); return; }
   if(cat==="Devise"){ let pf=document.getElementById('paysFrom'), pt=document.getElementById('paysTo'); let tmp=pf.value; pf.value=pt.value; pt.value=tmp; fillDeviseFrom(); fillDeviseTo(); convert(); return; }
   let f=document.getElementById('from'), t=document.getElementById('to'); let tmp=f.value; f.value=t.value; t.value=tmp; convert();
 }
